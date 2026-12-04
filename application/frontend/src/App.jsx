@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import Sidebar from "./components/Sidebar";
 import Topbar from "./components/Topbar";
@@ -13,12 +14,14 @@ import { useAuth } from "./context/AuthContext";
 
 function Protected({ children }) {
   const { user } = useAuth();
+  const [collapsed, setCollapsed] = useState(false);
   if (!user) return <Navigate to="/login" replace />;
+  
   return (
-    <div className="flex h-screen">
-      <Sidebar />
-      <div className="flex flex-1 flex-col overflow-hidden">
-        <Topbar title="DeskOps" />
+    <div className="flex h-screen w-full bg-slate-50 dark:bg-slate-950">
+      <Sidebar collapsed={collapsed} onToggle={() => setCollapsed(c => !c)} />
+      <div className="flex flex-1 flex-col min-w-0">
+        <Topbar />
         <main className="flex-1 overflow-y-auto">{children}</main>
       </div>
     </div>

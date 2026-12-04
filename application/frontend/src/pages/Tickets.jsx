@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { Link } from "react-router-dom";
 import { Search, Plus } from "lucide-react";
 import { api } from "../lib/api";
@@ -14,7 +15,8 @@ const priorityTone = { low: "neutral", medium: "info", high: "warning", critical
 export default function Tickets() {
   const [tickets, setTickets] = useState([]);
   const [total, setTotal] = useState(0);
-  const [q, setQ] = useState("");
+  const [searchParams] = useSearchParams();
+  const [q, setQ] = useState(searchParams.get("q") || "");
   const [status, setStatus] = useState("");
   const [priority, setPriority] = useState("");
   const [loading, setLoading] = useState(false);
@@ -31,6 +33,8 @@ export default function Tickets() {
   };
 
   useEffect(() => { load(); /* eslint-disable-next-line */ }, [status, priority]);
+
+  useEffect(() => { setQ(searchParams.get("q") || ""); load(); /* eslint-disable-next-line */ }, [searchParams]);
 
   const onSubmitSearch = (e) => { e.preventDefault(); load(); };
 
