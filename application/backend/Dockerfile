@@ -7,6 +7,10 @@ RUN npm ci --omit=dev
 FROM node:20-alpine AS runtime
 WORKDIR /app
 ENV NODE_ENV=production
+
+# Upgrade Alpine OS packages to fix CVEs
+RUN apk upgrade --no-cache
+
 RUN addgroup -S app && adduser -S app -G app
 COPY --from=deps /app/node_modules ./node_modules
 COPY --chown=app:app src ./src
