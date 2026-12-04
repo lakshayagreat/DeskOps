@@ -1,0 +1,50 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: deskops-db
+    environment:
+      POSTGRES_USER: deskops
+      POSTGRES_PASSWORD: deskops_dev_pw
+      POSTGRES_DB: deskops_dev
+    volumes:
+      - db_data:/var/lib/postgresql/data
+      - ./database/migrations:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U deskops -d deskops_dev"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    ports:
+      - "5432:5432"
+
+  backend:
+    image: deskops-backend:local
+    build:
+      context: ./application/backend
+    container_name: deskops-backend
+    environment:
+      PORT: "4000"
+      DATABASE_URL: postgresql://deskops:deskops_dev_pw@db:5432/deskops_dev
+      JWT_SECRET: dev-secret-change-me
+      JWT_EXPIRES_IN: 7d
+      CORS_ORIGIN: http://localhost:8081
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "4000:4000"
+
+  frontend:
+    image: deskops-frontend:local
+    build:
+      context: ./application/frontend
+      args:
+        VITE_API_URL: /api
+    container_name: deskops-frontend
+    depends_on:
+      - backend
+    ports:
+      - "8081:8080"
+
+volumes:
+  db_data:
