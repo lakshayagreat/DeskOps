@@ -10,6 +10,10 @@ output "ecr_frontend_url" {
   value = module.ecr.repository_urls["frontend"]
 }
 
-output "eks_cluster_role_arn" {
-  value = module.iam.eks_cluster_role_arn
+output "eks_cluster_name" {
+  value = module.eks.cluster_name
+}
+
+output "eks_cluster_endpoint" {
+  value = module.eks.cluster_endpoint
 }

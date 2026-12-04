@@ -1,7 +1,7 @@
 module "networking" {
   source      = "../../modules/networking"
   environment = "dev"
-  create_nat  = false
+  create_nat  = false # MUST be true to let EKS nodes pull images
 }
 
 module "ecr" {
@@ -12,4 +12,13 @@ module "ecr" {
 module "iam" {
   source      = "../../modules/iam"
   environment = "dev"
+}
+
+module "eks" {
+  source           = "../../modules/eks"
+  environment      = "dev"
+  vpc_id           = module.networking.vpc_id
+  subnet_ids       = module.networking.private_subnets
+  cluster_role_arn = module.iam.eks_cluster_role_arn
+  node_role_arn    = module.iam.eks_node_group_role_arn
 }
