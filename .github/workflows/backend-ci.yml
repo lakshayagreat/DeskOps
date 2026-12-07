@@ -61,7 +61,7 @@ jobs:
           docker build -t $ECR_REPO:$IMAGE_TAG .
 
       - name: Trivy scan (fail on HIGH/CRITICAL with fix)
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.32.0
         with:
           image-ref: ${{ env.ECR_REPO }}:${{ env.IMAGE_TAG }}
           format: table
