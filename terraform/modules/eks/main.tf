@@ -17,8 +17,16 @@ resource "aws_eks_cluster" "main" {
     endpoint_public_access  = true
   }
 
+  access_config {
+    authentication_mode = "API_AND_CONFIG_MAP"
+  }
+
   tags = {
     Environment = var.environment
+  }
+
+  lifecycle {
+    ignore_changes = [access_config]
   }
 }
 
