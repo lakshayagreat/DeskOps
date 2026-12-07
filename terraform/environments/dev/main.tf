@@ -1,7 +1,7 @@
 module "networking" {
   source      = "../../modules/networking"
   environment = "dev"
-  create_nat  = false # MUST be true to let EKS nodes pull images
+  create_nat  = true # MUST be true to let EKS nodes pull images
 }
 
 module "ecr" {
