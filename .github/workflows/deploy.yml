@@ -96,7 +96,7 @@ jobs:
           BACKPOD=$(kubectl -n $NAMESPACE get pod -l app=deskops-backend -o jsonpath='{.items[0].metadata.name}')
           echo "backend pod: $BACKPOD"
 
-          # Build payload file
+          # Payload
           cat > /tmp/deploy_payload.json <<JSON
           {
             "environment": "dev",
@@ -108,13 +108,10 @@ jobs:
           }
           JSON
 
-          # Copy into pod
-          kubectl -n $NAMESPACE cp /tmp/deploy_payload.json "$BACKPOD:/tmp/deploy_payload.json"
-
-          # Insert via node inside the pod
-          kubectl -n $NAMESPACE exec "$BACKPOD" -- node /dev/stdin <<'NODE'
+          # Script that the pod will run
+          cat > /tmp/record_deploy.mjs <<'SCRIPT'
           import fs from "node:fs";
-          import { pool } from "./src/db/pool.js";
+          import { pool } from "/app/src/db/pool.js";
           const p = JSON.parse(fs.readFileSync("/tmp/deploy_payload.json", "utf8"));
           const r = await pool.query(
             "INSERT INTO deployments (environment, version, git_sha, image_tag, status, deployed_by) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id, environment, version, git_sha, image_tag, deployed_by",
@@ -123,7 +120,14 @@ jobs:
           console.log("Inserted:", JSON.stringify(r.rows[0]));
           await pool.query("UPDATE environments SET status=$1, updated_at=now() WHERE name=$2", ["healthy", p.environment]);
           await pool.end();
-          NODE
+          SCRIPT
+
+          # Copy both into the pod
+          kubectl -n $NAMESPACE cp /tmp/deploy_payload.json "$BACKPOD:/tmp/deploy_payload.json"
+          kubectl -n $NAMESPACE cp /tmp/record_deploy.mjs  "$BACKPOD:/tmp/record_deploy.mjs"
+
+          # Run
+          kubectl -n $NAMESPACE exec "$BACKPOD" -- node /tmp/record_deploy.mjs
 
       - name: Summary
         run: |
