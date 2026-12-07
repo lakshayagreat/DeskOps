@@ -3,6 +3,33 @@ import { pool } from "../db/pool.js";
 import { authRequired } from "../middleware/auth.js";
 
 const router = Router();
+
+router.post("/ci", async (req, res) => {
+  const secret = req.headers["x-ci-secret"];
+  if (!secret || secret !== process.env.CI_DEPLOY_SECRET) {
+    return res.status(401).json({ error: "invalid ci secret" });
+  }
+
+  const { environment, version, git_sha, image_tag, status = "success", deployed_by } = req.body || {};
+  if (!environment || !version || !git_sha || !image_tag) {
+    return res.status(400).json({ error: "environment, version, git_sha, image_tag required" });
+  }
+
+  const { rows } = await pool.query(
+    `INSERT INTO deployments (environment, version, git_sha, image_tag, status, deployed_by)
+     VALUES ($1,$2,$3,$4,$5,$6) RETURNING *`,
+    [environment, version, git_sha, image_tag, status, deployed_by || "github-actions"]
+  );
+
+  // Update environments table too
+  await pool.query(
+    `UPDATE environments SET status = 'healthy', updated_at = now() WHERE name = $1`,
+    [environment]
+  );
+
+  res.status(201).json(rows[0]);
+});
+
 router.use(authRequired);
 
 router.get("/", async (req, res) => {
@@ -31,31 +58,6 @@ router.post("/", async (req, res) => {
 });
 
 // CI-only endpoint: called from GitHub Actions with a shared secret
-router.post("/ci", async (req, res) => {
-  const secret = req.headers["x-ci-secret"];
-  if (!secret || secret !== process.env.CI_DEPLOY_SECRET) {
-    return res.status(401).json({ error: "invalid ci secret" });
-  }
-
-  const { environment, version, git_sha, image_tag, status = "success", deployed_by } = req.body || {};
-  if (!environment || !version || !git_sha || !image_tag) {
-    return res.status(400).json({ error: "environment, version, git_sha, image_tag required" });
-  }
-
-  const { rows } = await pool.query(
-    `INSERT INTO deployments (environment, version, git_sha, image_tag, status, deployed_by)
-     VALUES ($1,$2,$3,$4,$5,$6) RETURNING *`,
-    [environment, version, git_sha, image_tag, status, deployed_by || "github-actions"]
-  );
-
-  // Update environments table too
-  await pool.query(
-    `UPDATE environments SET status = 'healthy', updated_at = now() WHERE name = $1`,
-    [environment]
-  );
-
-  res.status(201).json(rows[0]);
-});
 
 
 
