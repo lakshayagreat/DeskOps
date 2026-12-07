@@ -15,7 +15,7 @@ spec:
     spec:
       containers:
         - name: frontend
-          image: 078133833497.dkr.ecr.ap-south-1.amazonaws.com/deskops-dev-frontend:git-initial
+          image: 078133833497.dkr.ecr.ap-south-1.amazonaws.com/deskops-dev-frontend:latest
           imagePullPolicy: Always
           ports:
             - containerPort: 8080
