@@ -22,3 +22,9 @@ module "eks" {
   cluster_role_arn = module.iam.eks_cluster_role_arn
   node_role_arn    = module.iam.eks_node_group_role_arn
 }
+
+module "github_oidc" {
+  source      = "../../modules/github-oidc"
+  environment = "dev"
+  github_repo = "lakshayagreat/DeskOps"
+}

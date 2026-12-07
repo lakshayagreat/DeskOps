@@ -17,3 +17,7 @@ output "eks_cluster_name" {
 output "eks_cluster_endpoint" {
   value = module.eks.cluster_endpoint
 }
+
+output "github_ci_role_arn" {
+  value = module.github_oidc.github_ci_role_arn
+}
