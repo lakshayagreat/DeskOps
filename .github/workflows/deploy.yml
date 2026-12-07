@@ -1,0 +1,87 @@
+name: Deploy to EKS
+
+on:
+  workflow_run:
+    workflows: ["Backend CI/CD", "Frontend CI/CD"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+env:
+  AWS_REGION: ${{ secrets.AWS_REGION }}
+  CLUSTER_NAME: ${{ secrets.EKS_CLUSTER_NAME }}
+  NAMESPACE: deskops-dev
+
+jobs:
+  deploy:
+    if: ${{ github.event.workflow_run.conclusion == 'success' || github.event_name == 'workflow_dispatch' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ secrets.AWS_REGION }}
+
+      - name: Fetch latest image SHAs from ECR
+        id: images
+        run: |
+          set -e
+          BACKEND_IMG=$(aws ecr describe-images \
+            --repository-name ${{ secrets.ECR_BACKEND_REPO }} \
+            --query "sort_by(imageDetails[?contains(imageTags, 'git-') == \`true\`], &imagePushedAt)[-1].imageTags[?starts_with(@, 'git-')]" \
+            --output text)
+          FRONTEND_IMG=$(aws ecr describe-images \
+            --repository-name ${{ secrets.ECR_FRONTEND_REPO }} \
+            --query "sort_by(imageDetails[?contains(imageTags, 'git-') == \`true\`], &imagePushedAt)[-1].imageTags[?starts_with(@, 'git-')]" \
+            --output text)
+          echo "backend_tag=$BACKEND_IMG" >> $GITHUB_OUTPUT
+          echo "frontend_tag=$FRONTEND_IMG" >> $GITHUB_OUTPUT
+          echo "Backend  → $BACKEND_IMG"
+          echo "Frontend → $FRONTEND_IMG"
+
+      - name: Install kubectl
+        uses: azure/setup-kubectl@v4
+        with:
+          version: v1.30.0
+
+      - name: Update kubeconfig
+        run: |
+          aws eks update-kubeconfig --region $AWS_REGION --name $CLUSTER_NAME
+
+      - name: Update deployments with new image tags
+        env:
+          BACKEND_TAG: ${{ steps.images.outputs.backend_tag }}
+          FRONTEND_TAG: ${{ steps.images.outputs.frontend_tag }}
+          REGISTRY: 078133833497.dkr.ecr.ap-south-1.amazonaws.com
+        run: |
+          set -e
+          kubectl -n $NAMESPACE set image deployment/deskops-backend \
+            backend=$REGISTRY/${{ secrets.ECR_BACKEND_REPO }}:$BACKEND_TAG
+          kubectl -n $NAMESPACE set image deployment/deskops-frontend \
+            frontend=$REGISTRY/${{ secrets.ECR_FRONTEND_REPO }}:$FRONTEND_TAG
+
+      - name: Wait for rollouts
+        run: |
+          set -e
+          kubectl rollout status -n $NAMESPACE deployment/deskops-backend  --timeout=180s
+          kubectl rollout status -n $NAMESPACE deployment/deskops-frontend --timeout=180s
+
+      - name: Verify pods
+        run: |
+          kubectl get pods -n $NAMESPACE
+          kubectl get deploy -n $NAMESPACE
+
+      - name: Summary
+        run: |
+          echo "### Deploy complete 🚀" >> $GITHUB_STEP_SUMMARY
+          echo "- Backend:  \`${{ steps.images.outputs.backend_tag }}\`" >> $GITHUB_STEP_SUMMARY
+          echo "- Frontend: \`${{ steps.images.outputs.frontend_tag }}\`" >> $GITHUB_STEP_SUMMARY
+          echo "- Namespace: \`$NAMESPACE\`" >> $GITHUB_STEP_SUMMARY
