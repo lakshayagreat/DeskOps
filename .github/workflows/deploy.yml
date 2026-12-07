@@ -36,16 +36,22 @@ jobs:
           set -e
           BACKEND_IMG=$(aws ecr describe-images \
             --repository-name ${{ secrets.ECR_BACKEND_REPO }} \
-            --query "sort_by(imageDetails[?contains(imageTags, 'git-') == \`true\`], &imagePushedAt)[-1].imageTags[?starts_with(@, 'git-')]" \
+            --query "sort_by(imageDetails[?imageTags != null && length(imageTags[?starts_with(@, 'git-')]) > \`0\`], &imagePushedAt)[-1].imageTags[?starts_with(@, 'git-')] | [0]" \
             --output text)
           FRONTEND_IMG=$(aws ecr describe-images \
             --repository-name ${{ secrets.ECR_FRONTEND_REPO }} \
-            --query "sort_by(imageDetails[?contains(imageTags, 'git-') == \`true\`], &imagePushedAt)[-1].imageTags[?starts_with(@, 'git-')]" \
+            --query "sort_by(imageDetails[?imageTags != null && length(imageTags[?starts_with(@, 'git-')]) > \`0\`], &imagePushedAt)[-1].imageTags[?starts_with(@, 'git-')] | [0]" \
             --output text)
-          echo "backend_tag=$BACKEND_IMG" >> $GITHUB_OUTPUT
+          echo "backend_tag=$BACKEND_IMG"  >> $GITHUB_OUTPUT
           echo "frontend_tag=$FRONTEND_IMG" >> $GITHUB_OUTPUT
           echo "Backend  → $BACKEND_IMG"
           echo "Frontend → $FRONTEND_IMG"
+          if [ -z "$BACKEND_IMG" ] || [ "$BACKEND_IMG" = "None" ]; then
+            echo "ERROR: no git-tagged backend image found in ECR"; exit 1
+          fi
+          if [ -z "$FRONTEND_IMG" ] || [ "$FRONTEND_IMG" = "None" ]; then
+            echo "ERROR: no git-tagged frontend image found in ECR"; exit 1
+          fi
 
       - name: Install kubectl
         uses: azure/setup-kubectl@v4
