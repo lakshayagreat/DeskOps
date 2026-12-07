@@ -1,0 +1,54 @@
+{
+    "logStreams": [
+        {
+            "logStreamName": "podkube.var.log.containers.deskops-frontend-6b665b4878-4m7f4_deskops-dev_frontend-88ef8ac97d7dee6235fdd6cbd30de31b38eeb5e498e95d17e1caa56b31777621.log",
+            "creationTime": 1796651387321,
+            "firstEventTimestamp": 1796651327615,
+            "lastEventTimestamp": 1796651600107,
+            "lastIngestionTime": 1796651600288,
+            "uploadSequenceToken": "49039859695868049242047133791038444894095147394867989636",
+            "arn": "arn:aws:logs:ap-south-1:078133833497:log-group:/deskops/dev/apps:log-stream:podkube.var.log.containers.deskops-frontend-6b665b4878-4m7f4_deskops-dev_frontend-88ef8ac97d7dee6235fdd6cbd30de31b38eeb5e498e95d17e1caa56b31777621.log",
+            "storedBytes": 0
+        },
+        {
+            "logStreamName": "podkube.var.log.containers.deskops-backend-56c6bd66cd-f6dj2_deskops-dev_backend-5c4884960df10fac361f1aec68178d70ad9253a3d8599009925533a386d93524.log",
+            "creationTime": 1796651387322,
+            "firstEventTimestamp": 1796651327385,
+            "lastEventTimestamp": 1796651594982,
+            "lastIngestionTime": 1796651595288,
+            "uploadSequenceToken": "49039859695868042595907154866459081628357579094825700502",
+            "arn": "arn:aws:logs:ap-south-1:078133833497:log-group:/deskops/dev/apps:log-stream:podkube.var.log.containers.deskops-backend-56c6bd66cd-f6dj2_deskops-dev_backend-5c4884960df10fac361f1aec68178d70ad9253a3d8599009925533a386d93524.log",
+            "storedBytes": 0
+        },
+        {
+            "logStreamName": "podkube.var.log.containers.ebs-csi-controller-bf9b899b9-2tqkv_kube-system_csi-snapshotter-1d14859d65f0adbb48b6fb5e2a815778f27ae16106f342c19354cc471c7b5316.log",
+            "creationTime": 1796651387322,
+            "firstEventTimestamp": 1796651329551,
+            "lastEventTimestamp": 1796651551454,
+            "lastIngestionTime": 1796651552288,
+            "uploadSequenceToken": "49039859695867985439103336115076547478888859143950634212",
+            "arn": "arn:aws:logs:ap-south-1:078133833497:log-group:/deskops/dev/apps:log-stream:podkube.var.log.containers.ebs-csi-controller-bf9b899b9-2tqkv_kube-system_csi-snapshotter-1d14859d65f0adbb48b6fb5e2a815778f27ae16106f342c19354cc471c7b5316.log",
+            "storedBytes": 0
+        },
+        {
+            "logStreamName": "podkube.var.log.containers.aws-for-fluent-bit-2vkjb_kube-system_aws-for-fluent-bit-fafd480f41b64e08d9dd17dd2b935277e9b4e67424435e11b82fad87a18399f1.log",
+            "creationTime": 1796651387323,
+            "firstEventTimestamp": 1796651386541,
+            "lastEventTimestamp": 1796651386690,
+            "lastIngestionTime": 1796651387334,
+            "uploadSequenceToken": "49039859695867766177628519410063649145539567003512147188",
+            "arn": "arn:aws:logs:ap-south-1:078133833497:log-group:/deskops/dev/apps:log-stream:podkube.var.log.containers.aws-for-fluent-bit-2vkjb_kube-system_aws-for-fluent-bit-fafd480f41b64e08d9dd17dd2b935277e9b4e67424435e11b82fad87a18399f1.log",
+            "storedBytes": 0
+        },
+        {
+            "logStreamName": "podkube.var.log.containers.kube-proxy-z5plz_kube-system_kube-proxy-b8846652e2689941e6830cf0e1407429658ea3b2c1a2f9a6dadeafb2e96cb98d.log",
+            "creationTime": 1796651387323,
+            "firstEventTimestamp": 1796651325847,
+            "lastEventTimestamp": 1796651356206,
+            "lastIngestionTime": 1796651387332,
+            "uploadSequenceToken": "49039859695867766174970063418493818023966890033521167607",
+            "arn": "arn:aws:logs:ap-south-1:078133833497:log-group:/deskops/dev/apps:log-stream:podkube.var.log.containers.kube-proxy-z5plz_kube-system_kube-proxy-b8846652e2689941e6830cf0e1407429658ea3b2c1a2f9a6dadeafb2e96cb98d.log",
+            "storedBytes": 0
+        }
+    ]
+}

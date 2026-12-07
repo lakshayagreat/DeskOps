@@ -11,6 +11,8 @@ resource "aws_eks_cluster" "main" {
   role_arn = var.cluster_role_arn
   version  = "1.34"
 
+  enabled_cluster_log_types = ["api", "audit", "authenticator"]
+
   vpc_config {
     subnet_ids              = var.subnet_ids
     endpoint_private_access = true
@@ -26,7 +28,7 @@ resource "aws_eks_cluster" "main" {
   }
 
   lifecycle {
-    ignore_changes = [access_config]
+    ignore_changes = [access_config, enabled_cluster_log_types]
   }
 }
 
@@ -112,4 +114,24 @@ resource "aws_eks_addon" "ebs_csi" {
     aws_eks_node_group.main,
     aws_iam_role_policy_attachment.ebs_csi,
   ]
+}
+
+# CloudWatch log group for EKS control plane (7-day retention)
+resource "aws_cloudwatch_log_group" "eks_control_plane" {
+  name              = "/aws/eks/deskops-${var.environment}/cluster"
+  retention_in_days = 7
+
+  tags = {
+    Environment = var.environment
+  }
+}
+
+# CloudWatch log group for app logs (via Fluent Bit)
+resource "aws_cloudwatch_log_group" "app_logs" {
+  name              = "/deskops/${var.environment}/apps"
+  retention_in_days = 7
+
+  tags = {
+    Environment = var.environment
+  }
 }

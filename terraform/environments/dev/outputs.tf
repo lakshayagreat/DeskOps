@@ -21,3 +21,7 @@ output "eks_cluster_endpoint" {
 output "github_ci_role_arn" {
   value = module.github_oidc.github_ci_role_arn
 }
+
+output "fluent_bit_irsa_role_arn" {
+  value = module.iam.fluent_bit_irsa_role_arn
+}
