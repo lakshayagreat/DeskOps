@@ -68,6 +68,7 @@ jobs:
           exit-code: "1"
           ignore-unfixed: true
           severity: HIGH,CRITICAL
+          version: v0.72.0
 
       - name: Tag and push
         run: |

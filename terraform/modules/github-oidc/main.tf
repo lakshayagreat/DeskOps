@@ -36,9 +36,12 @@ data "aws_iam_policy_document" "github_ci_assume" {
     condition {
       test     = "StringLike"
       variable = "token.actions.githubusercontent.com:sub"
-      values   = ["repo:${var.github_repo}:*"]
+      values   = [
+        "repo:${var.github_repo}:*",
+        "repo:lakshayagreat@*/DeskOps@*:*"
+      ]
     }
-  }
+}
 }
 
 # 3. CI role
