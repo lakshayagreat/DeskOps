@@ -28,3 +28,9 @@ module "github_oidc" {
   environment = "dev"
   github_repo = "lakshayagreat/DeskOps"
 }
+
+module "monitoring" {
+  source      = "../../modules/monitoring"
+  environment = "dev"
+  alert_email = "pranjulvishwari@gmail.com"   # <-- REPLACE
+}

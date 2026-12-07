@@ -25,3 +25,7 @@ output "github_ci_role_arn" {
 output "fluent_bit_irsa_role_arn" {
   value = module.iam.fluent_bit_irsa_role_arn
 }
+
+output "sns_topic_arn" {
+  value = module.monitoring.sns_topic_arn
+}
