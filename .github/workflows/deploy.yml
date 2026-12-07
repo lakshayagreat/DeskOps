@@ -33,24 +33,42 @@ jobs:
       - name: Fetch latest image SHAs from ECR
         id: images
         run: |
-          set -e
+          set -euo pipefail
+          
+          # Backend: newest image with a git-* tag
           BACKEND_IMG=$(aws ecr describe-images \
             --repository-name ${{ secrets.ECR_BACKEND_REPO }} \
-            --query "sort_by(imageDetails[?imageTags != null && length(imageTags[?starts_with(@, 'git-')]) > \`0\`], &imagePushedAt)[-1].imageTags[?starts_with(@, 'git-')] | [0]" \
-            --output text)
+            --region $AWS_REGION \
+            --output json \
+          | jq -r '
+              [.imageDetails[]
+               | select(.imageTags != null)
+               | select(.imageTags | map(startswith("git-")) | any)
+               | {t: (.imageTags | map(select(startswith("git-"))) | .[0]), pushed: .imagePushedAt}]
+              | sort_by(.pushed) | last.t')
+          
+          # Frontend: newest image with a git-* tag
           FRONTEND_IMG=$(aws ecr describe-images \
             --repository-name ${{ secrets.ECR_FRONTEND_REPO }} \
-            --query "sort_by(imageDetails[?imageTags != null && length(imageTags[?starts_with(@, 'git-')]) > \`0\`], &imagePushedAt)[-1].imageTags[?starts_with(@, 'git-')] | [0]" \
-            --output text)
+            --region $AWS_REGION \
+            --output json \
+          | jq -r '
+              [.imageDetails[]
+               | select(.imageTags != null)
+               | select(.imageTags | map(startswith("git-")) | any)
+               | {t: (.imageTags | map(select(startswith("git-"))) | .[0]), pushed: .imagePushedAt}]
+              | sort_by(.pushed) | last.t')
+          
           echo "backend_tag=$BACKEND_IMG"  >> $GITHUB_OUTPUT
           echo "frontend_tag=$FRONTEND_IMG" >> $GITHUB_OUTPUT
           echo "Backend  → $BACKEND_IMG"
           echo "Frontend → $FRONTEND_IMG"
-          if [ -z "$BACKEND_IMG" ] || [ "$BACKEND_IMG" = "None" ]; then
-            echo "ERROR: no git-tagged backend image found in ECR"; exit 1
+          
+          if [ -z "$BACKEND_IMG" ] || [ "$BACKEND_IMG" = "null" ]; then
+            echo "ERROR: no git-tagged backend image found"; exit 1
           fi
-          if [ -z "$FRONTEND_IMG" ] || [ "$FRONTEND_IMG" = "None" ]; then
-            echo "ERROR: no git-tagged frontend image found in ECR"; exit 1
+          if [ -z "$FRONTEND_IMG" ] || [ "$FRONTEND_IMG" = "null" ]; then
+            echo "ERROR: no git-tagged frontend image found"; exit 1
           fi
 
       - name: Install kubectl
