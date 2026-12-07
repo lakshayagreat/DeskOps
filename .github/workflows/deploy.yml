@@ -15,6 +15,7 @@ env:
   AWS_REGION: ${{ secrets.AWS_REGION }}
   CLUSTER_NAME: ${{ secrets.EKS_CLUSTER_NAME }}
   NAMESPACE: deskops-dev
+  REGISTRY: 078133833497.dkr.ecr.ap-south-1.amazonaws.com
 
 jobs:
   deploy:
@@ -34,42 +35,24 @@ jobs:
         id: images
         run: |
           set -euo pipefail
-          
-          # Backend: newest image with a git-* tag
+
           BACKEND_IMG=$(aws ecr describe-images \
             --repository-name ${{ secrets.ECR_BACKEND_REPO }} \
-            --region $AWS_REGION \
-            --output json \
-          | jq -r '
-              [.imageDetails[]
-               | select(.imageTags != null)
-               | select(.imageTags | map(startswith("git-")) | any)
-               | {t: (.imageTags | map(select(startswith("git-"))) | .[0]), pushed: .imagePushedAt}]
-              | sort_by(.pushed) | last.t')
-          
-          # Frontend: newest image with a git-* tag
+            --region $AWS_REGION --output json \
+          | jq -r '[.imageDetails[] | select(.imageTags != null) | select(.imageTags | map(startswith("git-")) | any) | {t: (.imageTags | map(select(startswith("git-"))) | .[0]), p: .imagePushedAt}] | sort_by(.p) | last.t')
+
           FRONTEND_IMG=$(aws ecr describe-images \
             --repository-name ${{ secrets.ECR_FRONTEND_REPO }} \
-            --region $AWS_REGION \
-            --output json \
-          | jq -r '
-              [.imageDetails[]
-               | select(.imageTags != null)
-               | select(.imageTags | map(startswith("git-")) | any)
-               | {t: (.imageTags | map(select(startswith("git-"))) | .[0]), pushed: .imagePushedAt}]
-              | sort_by(.pushed) | last.t')
-          
+            --region $AWS_REGION --output json \
+          | jq -r '[.imageDetails[] | select(.imageTags != null) | select(.imageTags | map(startswith("git-")) | any) | {t: (.imageTags | map(select(startswith("git-"))) | .[0]), p: .imagePushedAt}] | sort_by(.p) | last.t')
+
           echo "backend_tag=$BACKEND_IMG"  >> $GITHUB_OUTPUT
           echo "frontend_tag=$FRONTEND_IMG" >> $GITHUB_OUTPUT
           echo "Backend  → $BACKEND_IMG"
           echo "Frontend → $FRONTEND_IMG"
-          
-          if [ -z "$BACKEND_IMG" ] || [ "$BACKEND_IMG" = "null" ]; then
-            echo "ERROR: no git-tagged backend image found"; exit 1
-          fi
-          if [ -z "$FRONTEND_IMG" ] || [ "$FRONTEND_IMG" = "null" ]; then
-            echo "ERROR: no git-tagged frontend image found"; exit 1
-          fi
+
+          [ -n "$BACKEND_IMG" ] && [ "$BACKEND_IMG" != "null" ] || { echo "no backend image"; exit 1; }
+          [ -n "$FRONTEND_IMG" ] && [ "$FRONTEND_IMG" != "null" ] || { echo "no frontend image"; exit 1; }
 
       - name: Install kubectl
         uses: azure/setup-kubectl@v4
@@ -77,14 +60,12 @@ jobs:
           version: v1.30.0
 
       - name: Update kubeconfig
-        run: |
-          aws eks update-kubeconfig --region $AWS_REGION --name $CLUSTER_NAME
+        run: aws eks update-kubeconfig --region $AWS_REGION --name $CLUSTER_NAME
 
       - name: Update deployments with new image tags
         env:
           BACKEND_TAG: ${{ steps.images.outputs.backend_tag }}
           FRONTEND_TAG: ${{ steps.images.outputs.frontend_tag }}
-          REGISTRY: 078133833497.dkr.ecr.ap-south-1.amazonaws.com
         run: |
           set -e
           kubectl -n $NAMESPACE set image deployment/deskops-backend \
@@ -94,7 +75,6 @@ jobs:
 
       - name: Wait for rollouts
         run: |
-          set -e
           kubectl rollout status -n $NAMESPACE deployment/deskops-backend  --timeout=180s
           kubectl rollout status -n $NAMESPACE deployment/deskops-frontend --timeout=180s
 
@@ -103,9 +83,51 @@ jobs:
           kubectl get pods -n $NAMESPACE
           kubectl get deploy -n $NAMESPACE
 
+      - name: Record deployment metadata
+        env:
+          BACKEND_TAG: ${{ steps.images.outputs.backend_tag }}
+          FRONTEND_TAG: ${{ steps.images.outputs.frontend_tag }}
+          GIT_SHA: ${{ github.sha }}
+        run: |
+          set -e
+          SHORT_SHA=${GIT_SHA:0:7}
+          echo "Recording deployment for $SHORT_SHA"
+
+          BACKPOD=$(kubectl -n $NAMESPACE get pod -l app=deskops-backend -o jsonpath='{.items[0].metadata.name}')
+          echo "backend pod: $BACKPOD"
+
+          # Build payload file
+          cat > /tmp/deploy_payload.json <<JSON
+          {
+            "environment": "dev",
+            "version": "v-${SHORT_SHA}",
+            "git_sha": "${GIT_SHA}",
+            "image_tag": "${BACKEND_TAG}",
+            "status": "success",
+            "deployed_by": "github-actions"
+          }
+          JSON
+
+          # Copy into pod
+          kubectl -n $NAMESPACE cp /tmp/deploy_payload.json "$BACKPOD:/tmp/deploy_payload.json"
+
+          # Insert via node inside the pod
+          kubectl -n $NAMESPACE exec "$BACKPOD" -- node /dev/stdin <<'NODE'
+          import fs from "node:fs";
+          import { pool } from "./src/db/pool.js";
+          const p = JSON.parse(fs.readFileSync("/tmp/deploy_payload.json", "utf8"));
+          const r = await pool.query(
+            "INSERT INTO deployments (environment, version, git_sha, image_tag, status, deployed_by) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id, environment, version, git_sha, image_tag, deployed_by",
+            [p.environment, p.version, p.git_sha, p.image_tag, p.status, p.deployed_by]
+          );
+          console.log("Inserted:", JSON.stringify(r.rows[0]));
+          await pool.query("UPDATE environments SET status=$1, updated_at=now() WHERE name=$2", ["healthy", p.environment]);
+          await pool.end();
+          NODE
+
       - name: Summary
         run: |
           echo "### Deploy complete 🚀" >> $GITHUB_STEP_SUMMARY
           echo "- Backend:  \`${{ steps.images.outputs.backend_tag }}\`" >> $GITHUB_STEP_SUMMARY
           echo "- Frontend: \`${{ steps.images.outputs.frontend_tag }}\`" >> $GITHUB_STEP_SUMMARY
-          echo "- Namespace: \`$NAMESPACE\`" >> $GITHUB_STEP_SUMMARY
+          echo "- Metadata recorded in Postgres" >> $GITHUB_STEP_SUMMARY
