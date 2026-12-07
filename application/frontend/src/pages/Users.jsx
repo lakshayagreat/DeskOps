@@ -21,7 +21,13 @@ export default function Users() {
 
   return (
     <div className="space-y-4 p-6">
-      <h2 className="font-heading text-xl font-bold">Users</h2>
+      <div className="flex items-center justify-between">
+  <div className="flex items-center justify-between">
+  <h2 className="font-heading text-xl font-bold">Users</h2>
+  <button onClick={load} className="text-sm text-accent hover:underline">Refresh</button>
+</div>
+  <button onClick={load} className="text-sm text-accent hover:underline">Refresh</button>
+</div>
       <Card>
         <table className="w-full text-sm">
           <thead>

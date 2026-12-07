@@ -21,4 +21,27 @@ router.put("/:id/role", requireRole("admin"), async (req, res) => {
   res.json(rows[0]);
 });
 
+
+// Admin-only: create a new user
+router.post("/", requireRole("admin"), async (req, res) => {
+  const bcrypt = (await import("bcryptjs")).default;
+  const { name, email, password, role = "member" } = req.body || {};
+  if (!name || !email || !password) {
+    return res.status(400).json({ error: "name, email, password required" });
+  }
+  if (!["admin", "agent", "member", "viewer"].includes(role)) {
+    return res.status(400).json({ error: "invalid role" });
+  }
+  try {
+    const hash = await bcrypt.hash(password, 10);
+    const { rows } = await pool.query(
+      "INSERT INTO users (name, email, password_hash, role) VALUES ($1,$2,$3,$4) RETURNING id,name,email,role",
+      [name, email.toLowerCase(), hash, role]
+    );
+    res.status(201).json(rows[0]);
+  } catch (e) {
+    if (e.code === "23505") return res.status(409).json({ error: "email already registered" });
+    res.status(500).json({ error: "server error" });
+  }
+});
 export default router;
