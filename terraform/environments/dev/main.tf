@@ -48,3 +48,10 @@ module "eventbridge" {
   environment   = "dev"
   sns_topic_arn = module.monitoring.sns_topic_arn
 }
+
+module "backups" {
+  source                = "../../modules/backups"
+  environment           = "dev"
+  eks_oidc_issuer       = module.eks.cluster_oidc_issuer
+  eks_oidc_provider_arn = module.eks.oidc_provider_arn
+}

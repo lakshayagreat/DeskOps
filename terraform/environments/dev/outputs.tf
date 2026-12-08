@@ -39,3 +39,10 @@ output "cloudtrail_bucket" {
 output "eventbridge_rule_arn" {
   value = module.eventbridge.rule_arn
 }
+
+output "backup_bucket_name" {
+  value = module.backups.bucket_name
+}
+output "backup_role_arn" {
+  value = module.backups.backup_role_arn
+}

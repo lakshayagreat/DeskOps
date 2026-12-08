@@ -1,0 +1,44 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: postgres-backup
+  namespace: deskops-dev
+spec:
+  schedule: "0 2 * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 1
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      template:
+        spec:
+          serviceAccountName: db-backup-sa
+          restartPolicy: OnFailure
+          containers:
+            - name: backup
+              image: alpine:3.20
+              command:
+                - /bin/sh
+                - -c
+                - |
+                  set -e
+                  apk add --no-cache postgresql16-client aws-cli gzip >/dev/null
+                  TIMESTAMP=$(date +%Y%m%d-%H%M%S)
+                  FILENAME="opsdesk-dev-${TIMESTAMP}.sql.gz"
+                  echo "Backup: $FILENAME"
+                  export PGPASSWORD="$POSTGRES_PASSWORD"
+                  pg_dump -h postgres -U deskops -d deskops_dev --no-owner --no-privileges | gzip > /tmp/$FILENAME
+                  echo "Size: $(du -h /tmp/$FILENAME | cut -f1)"
+                  aws s3 cp /tmp/$FILENAME "s3://${BACKUP_BUCKET}/dev/$FILENAME" --sse AES256
+                  echo "Uploaded: s3://${BACKUP_BUCKET}/dev/$FILENAME"
+              env:
+                - name: POSTGRES_PASSWORD
+                  valueFrom:
+                    secretKeyRef:
+                      name: deskops-db-secret
+                      key: POSTGRES_PASSWORD
+                - name: BACKUP_BUCKET
+                  value: "deskops-dev-db-backups-078133833497"
+                - name: AWS_REGION
+                  value: "ap-south-1"
