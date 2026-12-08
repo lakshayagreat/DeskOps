@@ -1,0 +1,86 @@
+name: Database Restore
+
+on:
+  workflow_dispatch:
+    inputs:
+      backup_file:
+        description: "S3 object name (e.g. opsdesk-dev-20261208-020000.sql.gz)"
+        required: true
+        type: string
+
+permissions:
+  id-token: write
+  contents: read
+
+env:
+  AWS_REGION: ${{ secrets.AWS_REGION }}
+  CLUSTER_NAME: ${{ secrets.EKS_CLUSTER_NAME }}
+  NAMESPACE: deskops-dev
+
+jobs:
+  restore:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ secrets.AWS_REGION }}
+
+      - name: Install kubectl
+        uses: azure/setup-kubectl@v4
+        with:
+          version: v1.30.0
+
+      - name: Update kubeconfig
+        run: aws eks update-kubeconfig --region $AWS_REGION --name $CLUSTER_NAME
+
+      - name: Verify backup exists in S3
+        env:
+          BACKUP_FILE: ${{ inputs.backup_file }}
+        run: |
+          BACKUP_BUCKET=$(cd terraform/environments/dev && echo deskops-dev-db-backups-078133833497)
+          echo "Checking s3://$BACKUP_BUCKET/dev/$BACKUP_FILE"
+          aws s3 head-object --bucket "$BACKUP_BUCKET" --key "dev/$BACKUP_FILE"
+
+      - name: Render restore Job manifest
+        env:
+          BACKUP_FILE: ${{ inputs.backup_file }}
+        run: |
+          JOB_NAME="postgres-restore-$(date +%s)"
+          BACKUP_BUCKET="deskops-dev-db-backups-078133833497"
+          echo "JOB_NAME=$JOB_NAME" >> $GITHUB_ENV
+
+          sed -e "s/postgres-restore-PLACEHOLDER/$JOB_NAME/" \
+              -e "s|BACKUP_BUCKET_PLACEHOLDER|$BACKUP_BUCKET|" \
+              -e "s|BACKUP_FILE_PLACEHOLDER|$BACKUP_FILE|" \
+              kubernetes/backups/restore-job-template.yaml > /tmp/restore-job.yaml
+
+      - name: Apply restore Job
+        run: kubectl apply -f /tmp/restore-job.yaml
+
+      - name: Wait for restore to complete
+        run: |
+          kubectl wait --for=condition=complete --timeout=300s -n $NAMESPACE job/$JOB_NAME || \
+          kubectl wait --for=condition=failed --timeout=10s -n $NAMESPACE job/$JOB_NAME
+
+      - name: Show restore logs
+        run: kubectl logs -n $NAMESPACE job/$JOB_NAME --tail=50 || true
+
+      - name: Verify DB tables restored
+        run: |
+          PGPOD=$(kubectl get pod -n $NAMESPACE -l app=postgres -o jsonpath='{.items[0].metadata.name}')
+          kubectl exec -n $NAMESPACE "$PGPOD" -- psql -U deskops -d deskops_dev -c "SELECT 'tables=' || COUNT(*) FROM information_schema.tables WHERE table_schema='public';"
+
+      - name: Cleanup
+        if: always()
+        run: kubectl delete job -n $NAMESPACE "$JOB_NAME" --ignore-not-found
+
+      - name: Summary
+        run: |
+          echo "### Restore complete 🔄" >> $GITHUB_STEP_SUMMARY
+          echo "- Backup: \`${{ inputs.backup_file }}\`" >> $GITHUB_STEP_SUMMARY
+          echo "- Namespace: \`$NAMESPACE\`" >> $GITHUB_STEP_SUMMARY

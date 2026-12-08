@@ -1,0 +1,42 @@
+# Template — DO NOT apply directly.
+# Used by restore.yml GitHub workflow, which substitutes the S3 key.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: postgres-restore-PLACEHOLDER
+  namespace: deskops-dev
+spec:
+  backoffLimit: 0
+  template:
+    spec:
+      serviceAccountName: db-backup-sa
+      restartPolicy: Never
+      containers:
+        - name: restore
+          image: alpine:3.20
+          command:
+            - /bin/sh
+            - -c
+            - |
+              set -e
+              apk add --no-cache postgresql16-client aws-cli gzip >/dev/null
+              echo "Downloading s3://${BACKUP_BUCKET}/dev/${BACKUP_FILE}"
+              aws s3 cp "s3://${BACKUP_BUCKET}/dev/${BACKUP_FILE}" /tmp/restore.sql.gz --sse AES256
+              gunzip -c /tmp/restore.sql.gz > /tmp/restore.sql
+              echo "Restoring into deskops_dev (DROP + recreate schema)"
+              export PGPASSWORD="$POSTGRES_PASSWORD"
+              psql -h postgres -U deskops -d deskops_dev -c "DROP SCHEMA public CASCADE; CREATE SCHEMA public;"
+              psql -h postgres -U deskops -d deskops_dev -f /tmp/restore.sql
+              echo "✅ Restore complete"
+          env:
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: deskops-db-secret
+                  key: POSTGRES_PASSWORD
+            - name: BACKUP_BUCKET
+              value: "BACKUP_BUCKET_PLACEHOLDER"
+            - name: BACKUP_FILE
+              value: "BACKUP_FILE_PLACEHOLDER"
+            - name: AWS_REGION
+              value: "ap-south-1"
