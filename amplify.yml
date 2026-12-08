@@ -1,0 +1,19 @@
+version: 1
+frontend:
+  phases:
+    preBuild:
+      commands:
+        - cd application/frontend
+        - npm ci
+    build:
+      commands:
+        - cd application/frontend
+        - env | grep -e VITE_ >> .env
+        - npm run build
+  artifacts:
+    baseDirectory: application/frontend/dist
+    files:
+      - '**/*'
+  cache:
+    paths:
+        - application/frontend/node_modules/**/*
