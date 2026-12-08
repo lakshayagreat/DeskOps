@@ -44,16 +44,20 @@ jobs:
         run: |
           BACKUP_BUCKET=$(cd terraform/environments/dev && echo deskops-dev-db-backups-078133833497)
           echo "Checking s3://$BACKUP_BUCKET/dev/$BACKUP_FILE"
-          aws s3 head-object --bucket "$BACKUP_BUCKET" --key "dev/$BACKUP_FILE"
+          aws s3api head-object --bucket "$BACKUP_BUCKET" --key "dev/$BACKUP_FILE" > /dev/null
+
+      - name: Set restore vars
+        id: vars
+        run: |
+          echo "job_name=postgres-restore-$(date +%s)" >> $GITHUB_OUTPUT
+          echo "bucket=deskops-dev-db-backups-078133833497" >> $GITHUB_OUTPUT
 
       - name: Render restore Job manifest
         env:
           BACKUP_FILE: ${{ inputs.backup_file }}
+          JOB_NAME: ${{ steps.vars.outputs.job_name }}
+          BACKUP_BUCKET: ${{ steps.vars.outputs.bucket }}
         run: |
-          JOB_NAME="postgres-restore-$(date +%s)"
-          BACKUP_BUCKET="deskops-dev-db-backups-078133833497"
-          echo "JOB_NAME=$JOB_NAME" >> $GITHUB_ENV
-
           sed -e "s/postgres-restore-PLACEHOLDER/$JOB_NAME/" \
               -e "s|BACKUP_BUCKET_PLACEHOLDER|$BACKUP_BUCKET|" \
               -e "s|BACKUP_FILE_PLACEHOLDER|$BACKUP_FILE|" \
@@ -61,13 +65,19 @@ jobs:
 
       - name: Apply restore Job
         run: kubectl apply -f /tmp/restore-job.yaml
+        env:
+          JOB_NAME: ${{ steps.vars.outputs.job_name }}
 
       - name: Wait for restore to complete
+        env:
+          JOB_NAME: ${{ steps.vars.outputs.job_name }}
         run: |
           kubectl wait --for=condition=complete --timeout=300s -n $NAMESPACE job/$JOB_NAME || \
           kubectl wait --for=condition=failed --timeout=10s -n $NAMESPACE job/$JOB_NAME
 
       - name: Show restore logs
+        env:
+          JOB_NAME: ${{ steps.vars.outputs.job_name }}
         run: kubectl logs -n $NAMESPACE job/$JOB_NAME --tail=50 || true
 
       - name: Verify DB tables restored
@@ -77,7 +87,12 @@ jobs:
 
       - name: Cleanup
         if: always()
-        run: kubectl delete job -n $NAMESPACE "$JOB_NAME" --ignore-not-found
+        env:
+          JOB_NAME: ${{ steps.vars.outputs.job_name }}
+        run: |
+          if [ -n "$JOB_NAME" ]; then
+            kubectl delete job -n $NAMESPACE "$JOB_NAME" --ignore-not-found
+          fi
 
       - name: Summary
         run: |
