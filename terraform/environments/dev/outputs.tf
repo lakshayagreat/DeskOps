@@ -29,3 +29,13 @@ output "fluent_bit_irsa_role_arn" {
 output "sns_topic_arn" {
   value = module.monitoring.sns_topic_arn
 }
+
+output "cloudtrail_trail_arn" {
+  value = module.cloudtrail.trail_arn
+}
+output "cloudtrail_bucket" {
+  value = module.cloudtrail.bucket_name
+}
+output "eventbridge_rule_arn" {
+  value = module.eventbridge.rule_arn
+}

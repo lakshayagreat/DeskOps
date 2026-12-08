@@ -10,8 +10,10 @@ module "ecr" {
 }
 
 module "iam" {
-  source      = "../../modules/iam"
-  environment = "dev"
+  source                  = "../../modules/iam"
+  environment             = "dev"
+  eks_oidc_issuer         = module.eks.cluster_oidc_issuer
+  eks_oidc_provider_arn   = module.eks.oidc_provider_arn
 }
 
 module "eks" {
@@ -30,7 +32,19 @@ module "github_oidc" {
 }
 
 module "monitoring" {
-  source      = "../../modules/monitoring"
+  source               = "../../modules/monitoring"
+  environment          = "dev"
+  alert_email          = "pranjulvishwari@gmail.com"
+  log_group_dependency = module.eks.app_log_group
+}
+
+module "cloudtrail" {
+  source      = "../../modules/cloudtrail"
   environment = "dev"
-  alert_email = "pranjulvishwari@gmail.com"   # <-- REPLACE
+}
+
+module "eventbridge" {
+  source        = "../../modules/eventbridge"
+  environment   = "dev"
+  sns_topic_arn = module.monitoring.sns_topic_arn
 }

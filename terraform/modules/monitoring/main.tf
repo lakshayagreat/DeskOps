@@ -13,6 +13,7 @@ resource "aws_sns_topic_subscription" "email" {
 resource "aws_cloudwatch_log_metric_filter" "backend_5xx" {
   name           = "deskops-${var.environment}-backend-5xx"
   log_group_name = "/deskops/${var.environment}/apps"
+  depends_on     = [var.log_group_dependency]
   # Matches any 5xx status code inside the text log field
   pattern        = "{ $.log = %5[0-9][0-9]% }"
 
@@ -43,6 +44,7 @@ resource "aws_cloudwatch_metric_alarm" "backend_5xx" {
 resource "aws_cloudwatch_log_metric_filter" "pod_restart" {
   name           = "deskops-${var.environment}-pod-restarts"
   log_group_name = "/deskops/${var.environment}/apps"
+  depends_on     = [var.log_group_dependency]
   pattern        = "?Back-off ?CrashLoopBackOff ?OOMKilled"
 
   metric_transformation {
