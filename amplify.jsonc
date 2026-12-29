@@ -1,4 +1,11 @@
 {
   "name": "deskops",
-  "spa_fallback": "/index.html"
+  "spa_fallback": "/index.html",
+  "routes": [
+    {
+      "source": "/api/<*>",
+      "target": "http://aae0f7d4fc8a94bbcb92e3c8c24e6508-689627871.ap-south-1.elb.amazonaws.com/api/<*>",
+      "status": "200"
+    }
+  ]
 }
