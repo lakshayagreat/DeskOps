@@ -1,0 +1,62 @@
+name: Destroy Environment
+
+on:
+  push:
+    branches: [ops/teardown]
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+env:
+  AWS_REGION: ap-south-1
+  CLUSTER: deskops-dev
+
+jobs:
+  destroy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ap-south-1
+
+      - name: Update kubeconfig
+        run: aws eks update-kubeconfig --region ap-south-1 --name deskops-dev
+
+      - name: Backup DB before destroy
+        run: |
+          POD=$(kubectl get pods -n deskops-dev -l app=postgres -o jsonpath='{.items[0].metadata.name}')
+          kubectl exec -n deskops-dev $POD -- \
+            pg_dump -U deskops deskops_dev | gzip > backup-$(date +%Y%m%d-%H%M%S).sql.gz
+          aws s3 cp backup-*.sql.gz s3://deskops-dev-db-backups-078133833497/
+
+      - name: Delete K8s resources (releases NLB)
+        run: |
+          kubectl delete -f kubernetes/ingress/deskops-ingress.yaml --ignore-not-found
+          kubectl delete -f kubernetes/backend/deployment.yaml --ignore-not-found
+          kubectl delete -f kubernetes/frontend/deployment.yaml --ignore-not-found
+          kubectl delete -f kubernetes/database/postgres.yaml --ignore-not-found
+          kubectl delete -f kubernetes/database/secret.yaml --ignore-not-found
+          kubectl delete -f kubernetes/storage/gp3-storageclass.yaml --ignore-not-found
+          kubectl delete -f kubernetes/namespace/namespace.yaml --ignore-not-found
+
+      - name: Uninstall Ingress controller
+        run: |
+          helm uninstall ingress-nginx -n ingress-nginx || true
+          kubectl delete namespace ingress-nginx --ignore-not-found
+
+      - name: Empty ECR repos
+        run: |
+          aws ecr delete-repository --repository-name deskops-dev-backend --force --region ap-south-1 || true
+          aws ecr delete-repository --repository-name deskops-dev-frontend --force --region ap-south-1 || true
+
+      - name: Terraform destroy
+        working-directory: terraform/environments/dev
+        run: |
+          terraform init
+          terraform destroy -auto-approve
