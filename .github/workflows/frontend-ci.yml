@@ -3,9 +3,6 @@ name: Frontend CI/CD
 on:
   push:
     branches: [main]
-    paths:
-      - "application/frontend/**"
-      - ".github/workflows/frontend-ci.yml"
   workflow_dispatch:
 
 permissions:
