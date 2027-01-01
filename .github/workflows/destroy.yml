@@ -69,4 +69,4 @@ jobs:
         working-directory: terraform/environments/dev
         run: |
           terraform init
-          terraform destroy -auto-approve
+          terraform destroy -auto-approve -var="github_token=${{ secrets.GH_TOKEN }}"
