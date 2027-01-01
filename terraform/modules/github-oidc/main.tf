@@ -50,13 +50,31 @@ resource "aws_iam_role" "github_ci" {
   assume_role_policy = data.aws_iam_policy_document.github_ci_assume.json
 }
 
-# 4. Permissions — ECR push/pull + EKS describe + S3 backups
+# 4. Permissions — ECR, S3 backups, Terraform state/lock, EKS describe
 data "aws_iam_policy_document" "github_ci_permissions" {
   statement {
     sid    = "ECRAuth"
     effect = "Allow"
     actions = [
       "ecr:GetAuthorizationToken",
+    ]
+    resources = ["*"]
+  }
+
+  statement {
+    sid    = "ECRPushPull"
+    effect = "Allow"
+    actions = [
+      "ecr:BatchCheckLayerAvailability",
+      "ecr:GetDownloadUrlForLayer",
+      "ecr:BatchGetImage",
+      "ecr:InitiateLayerUpload",
+      "ecr:UploadLayerPart",
+      "ecr:CompleteLayerUpload",
+      "ecr:PutImage",
+      "ecr:DescribeRepositories",
+      "ecr:DescribeImages",
+      "ecr:DeleteRepository",
     ]
     resources = ["*"]
   }
@@ -76,20 +94,31 @@ data "aws_iam_policy_document" "github_ci_permissions" {
   }
 
   statement {
-    sid    = "ECRPushPull"
+    sid    = "TerraformStateAccess"
     effect = "Allow"
     actions = [
-      "ecr:BatchCheckLayerAvailability",
-      "ecr:GetDownloadUrlForLayer",
-      "ecr:BatchGetImage",
-      "ecr:InitiateLayerUpload",
-      "ecr:UploadLayerPart",
-      "ecr:CompleteLayerUpload",
-      "ecr:PutImage",
-      "ecr:DescribeRepositories",
-      "ecr:DescribeImages",
+      "s3:GetObject",
+      "s3:PutObject",
+      "s3:DeleteObject",
+      "s3:ListBucket",
     ]
-    resources = ["*"]
+    resources = [
+      "arn:aws:s3:::deskops-tf-state-078133833497",
+      "arn:aws:s3:::deskops-tf-state-078133833497/*",
+    ]
+  }
+
+  statement {
+    sid    = "TerraformLockAccess"
+    effect = "Allow"
+    actions = [
+      "dynamodb:GetItem",
+      "dynamodb:PutItem",
+      "dynamodb:DeleteItem",
+    ]
+    resources = [
+      "arn:aws:dynamodb:ap-south-1:078133833497:table/deskops-tf-lock",
+    ]
   }
 
   statement {
