@@ -36,12 +36,12 @@ data "aws_iam_policy_document" "github_ci_assume" {
     condition {
       test     = "StringLike"
       variable = "token.actions.githubusercontent.com:sub"
-      values   = [
+      values = [
         "repo:${var.github_repo}:*",
         "repo:lakshayagreat@*/DeskOps@*:*"
       ]
     }
-}
+  }
 }
 
 # 3. CI role
@@ -50,7 +50,7 @@ resource "aws_iam_role" "github_ci" {
   assume_role_policy = data.aws_iam_policy_document.github_ci_assume.json
 }
 
-# 4. Permissions — ECR push/pull + EKS describe + eks:DescribeCluster for kubeconfig
+# 4. Permissions — ECR push/pull + EKS describe + S3 backups
 data "aws_iam_policy_document" "github_ci_permissions" {
   statement {
     sid    = "ECRAuth"
@@ -59,6 +59,20 @@ data "aws_iam_policy_document" "github_ci_permissions" {
       "ecr:GetAuthorizationToken",
     ]
     resources = ["*"]
+  }
+
+  statement {
+    sid    = "S3BackupAccess"
+    effect = "Allow"
+    actions = [
+      "s3:PutObject",
+      "s3:GetObject",
+      "s3:ListBucket",
+    ]
+    resources = [
+      "arn:aws:s3:::deskops-${var.environment}-db-backups-078133833497",
+      "arn:aws:s3:::deskops-${var.environment}-db-backups-078133833497/*",
+    ]
   }
 
   statement {
