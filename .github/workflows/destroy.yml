@@ -65,8 +65,6 @@ jobs:
           aws ecr delete-repository --repository-name deskops-dev-backend --force --region ap-south-1 || true
           aws ecr delete-repository --repository-name deskops-dev-frontend --force --region ap-south-1 || true
 
-      - name: Terraform destroy
-        working-directory: terraform/environments/dev
-        run: |
-          terraform init
-          terraform destroy -auto-approve -var="github_token=${{ secrets.GH_TOKEN }}"
+
+      # Terraform destroy is intentionally NOT run in CI.
+      # Run locally: cd terraform/environments/dev && terraform destroy -auto-approve -var="github_token=$GH_TOKEN"
