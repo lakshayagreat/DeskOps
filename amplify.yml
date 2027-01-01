@@ -1,15 +1,18 @@
 version: 1
-applications:
-  - appRoot: application/frontend
-    frontend:
-      phases:
-        preBuild:
-          commands:
-            - npm ci
-        build:
-          commands:
-            - npm run build
-      artifacts:
-        baseDirectory: dist
-        files:
-          - '**/*'
+frontend:
+  phases:
+    preBuild:
+      commands:
+        - cd application/frontend
+        - npm ci
+    build:
+      commands:
+        - cd application/frontend
+        - npm run build
+  artifacts:
+    baseDirectory: application/frontend/dist
+    files:
+      - '**/*'
+  cache:
+    paths:
+      - application/frontend/node_modules/**/*
