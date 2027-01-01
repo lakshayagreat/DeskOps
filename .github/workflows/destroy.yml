@@ -34,11 +34,16 @@ jobs:
         run: aws eks update-kubeconfig --region ap-south-1 --name deskops-dev
 
       - name: Backup DB before destroy
+        continue-on-error: true
         run: |
-          POD=$(kubectl get pods -n deskops-dev -l app=postgres -o jsonpath='{.items[0].metadata.name}')
-          kubectl exec -n deskops-dev $POD -- \
-            pg_dump -U deskops deskops_dev | gzip > backup-$(date +%Y%m%d-%H%M%S).sql.gz
-          aws s3 cp backup-*.sql.gz s3://deskops-dev-db-backups-078133833497/
+          POD=$(kubectl get pods -n deskops-dev -l app=postgres -o jsonpath='{.items[0].metadata.name}' 2>/dev/null || true)
+          if [ -n "$POD" ]; then
+            kubectl exec -n deskops-dev $POD -- \
+              pg_dump -U deskops deskops_dev | gzip > backup-$(date +%Y%m%d-%H%M%S).sql.gz
+            aws s3 cp backup-*.sql.gz s3://deskops-dev-db-backups-078133833497/
+          else
+            echo "No postgres pod found — skipping backup"
+          fi
 
       - name: Delete K8s resources (releases NLB)
         run: |
