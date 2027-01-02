@@ -30,6 +30,17 @@ resource "aws_s3_bucket_public_access_block" "backups" {
 resource "aws_s3_bucket_lifecycle_configuration" "backups" {
   bucket = aws_s3_bucket.backups.id
   rule {
+    id     = "expire-noncurrent-versions"
+    status = "Enabled"
+    filter {}
+    noncurrent_version_expiration {
+      noncurrent_days = 1
+    }
+    expiration {
+      expired_object_delete_marker = true
+    }
+  }
+  rule {
     id     = "archive-old-backups"
     status = "Enabled"
     filter {}
