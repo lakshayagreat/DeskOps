@@ -29,7 +29,7 @@ spec:
             - name: JWT_EXPIRES_IN
               value: "7d"
             - name: CORS_ORIGIN
-              value: "*"
+              value: "https://main.d3oijk3rbsjy36.amplifyapp.com"
           resources:
             requests:
               cpu: "100m"
