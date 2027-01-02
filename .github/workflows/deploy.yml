@@ -14,7 +14,6 @@ permissions:
 env:
   AWS_REGION: ${{ secrets.AWS_REGION }}
   CLUSTER_NAME: ${{ secrets.EKS_CLUSTER_NAME }}
-  NAMESPACE: deskops-dev
   REGISTRY: 078133833497.dkr.ecr.ap-south-1.amazonaws.com
 
 jobs:
@@ -24,6 +23,14 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Inspect OIDC sub
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const token = await core.getIDToken('sts.amazonaws.com')
+            const payload = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString())
+            console.log('sub:', payload.sub)
 
       - name: Configure AWS credentials (OIDC)
         uses: aws-actions/configure-aws-credentials@v4
@@ -62,28 +69,26 @@ jobs:
       - name: Update kubeconfig
         run: aws eks update-kubeconfig --region $AWS_REGION --name $CLUSTER_NAME
 
-      - name: Update deployments with new image tags
+      - name: Deploy to dev
         env:
           BACKEND_TAG: ${{ steps.images.outputs.backend_tag }}
           FRONTEND_TAG: ${{ steps.images.outputs.frontend_tag }}
         run: |
           set -e
+          NAMESPACE=deskops-dev
           kubectl -n $NAMESPACE set image deployment/deskops-backend \
             backend=$REGISTRY/${{ secrets.ECR_BACKEND_REPO }}:$BACKEND_TAG
           kubectl -n $NAMESPACE set image deployment/deskops-frontend \
             frontend=$REGISTRY/${{ secrets.ECR_FRONTEND_REPO }}:$FRONTEND_TAG
-
-      - name: Wait for rollouts
-        run: |
           kubectl rollout status -n $NAMESPACE deployment/deskops-backend  --timeout=180s
           kubectl rollout status -n $NAMESPACE deployment/deskops-frontend --timeout=180s
 
-      - name: Verify pods
+      - name: Verify dev pods
         run: |
-          kubectl get pods -n $NAMESPACE
-          kubectl get deploy -n $NAMESPACE
+          kubectl get pods -n deskops-dev
+          kubectl get deploy -n deskops-dev
 
-      - name: Record deployment metadata
+      - name: Record deployment metadata (dev)
         env:
           BACKEND_TAG: ${{ steps.images.outputs.backend_tag }}
           FRONTEND_TAG: ${{ steps.images.outputs.frontend_tag }}
@@ -92,11 +97,9 @@ jobs:
           set -e
           SHORT_SHA=${GIT_SHA:0:7}
           echo "Recording deployment for $SHORT_SHA"
-
-          BACKPOD=$(kubectl -n $NAMESPACE get pod -l app=deskops-backend -o jsonpath='{.items[0].metadata.name}')
+          BACKPOD=$(kubectl -n deskops-dev get pod -l app=deskops-backend -o jsonpath='{.items[0].metadata.name}')
           echo "backend pod: $BACKPOD"
 
-          # Payload
           cat > /tmp/deploy_payload.json <<JSON
           {
             "environment": "dev",
@@ -108,7 +111,6 @@ jobs:
           }
           JSON
 
-          # Script that the pod will run
           cat > /tmp/record_deploy.mjs <<'SCRIPT'
           import fs from "node:fs";
           import { pool } from "/app/src/db/pool.js";
@@ -122,16 +124,41 @@ jobs:
           await pool.end();
           SCRIPT
 
-          # Copy both into the pod
-          kubectl -n $NAMESPACE cp /tmp/deploy_payload.json "$BACKPOD:/tmp/deploy_payload.json"
-          kubectl -n $NAMESPACE cp /tmp/record_deploy.mjs  "$BACKPOD:/tmp/record_deploy.mjs"
+          kubectl -n deskops-dev cp /tmp/deploy_payload.json "$BACKPOD:/tmp/deploy_payload.json"
+          kubectl -n deskops-dev cp /tmp/record_deploy.mjs  "$BACKPOD:/tmp/record_deploy.mjs"
+          kubectl -n deskops-dev exec "$BACKPOD" -- node /tmp/record_deploy.mjs
 
-          # Run
-          kubectl -n $NAMESPACE exec "$BACKPOD" -- node /tmp/record_deploy.mjs
+      - name: Deploy to UAT and Prod
+        env:
+          BACKEND_TAG: ${{ steps.images.outputs.backend_tag }}
+          FRONTEND_TAG: ${{ steps.images.outputs.frontend_tag }}
+        run: |
+          set -e
+          for ENV in uat prod; do
+            NS="deskops-$ENV"
+            echo "=== Deploying to $NS ==="
+
+            kubectl apply -f kubernetes/$ENV/namespace.yaml
+            kubectl apply -f kubernetes/$ENV/secret.yaml
+            kubectl apply -f kubernetes/$ENV/postgres.yaml
+            kubectl apply -f kubernetes/$ENV/backend.yaml
+            kubectl apply -f kubernetes/$ENV/frontend.yaml
+
+            kubectl wait --for=condition=available --timeout=180s deployment/postgres -n $NS || true
+
+            kubectl -n $NS set image deployment/deskops-backend \
+              backend=$REGISTRY/${{ secrets.ECR_BACKEND_REPO }}:$BACKEND_TAG
+            kubectl -n $NS set image deployment/deskops-frontend \
+              frontend=$REGISTRY/${{ secrets.ECR_FRONTEND_REPO }}:$FRONTEND_TAG
+
+            kubectl rollout status -n $NS deployment/deskops-backend  --timeout=180s
+            kubectl rollout status -n $NS deployment/deskops-frontend --timeout=180s
+          done
 
       - name: Summary
         run: |
           echo "### Deploy complete 🚀" >> $GITHUB_STEP_SUMMARY
           echo "- Backend:  \`${{ steps.images.outputs.backend_tag }}\`" >> $GITHUB_STEP_SUMMARY
           echo "- Frontend: \`${{ steps.images.outputs.frontend_tag }}\`" >> $GITHUB_STEP_SUMMARY
-          echo "- Metadata recorded in Postgres" >> $GITHUB_STEP_SUMMARY
+          echo "- Deployed to: dev, uat, prod" >> $GITHUB_STEP_SUMMARY
+          echo "- Metadata recorded in Postgres (dev)" >> $GITHUB_STEP_SUMMARY
