@@ -69,6 +69,10 @@ jobs:
       - name: Update kubeconfig
         run: aws eks update-kubeconfig --region $AWS_REGION --name $CLUSTER_NAME
 
+      - name: Ensure dev namespace exists
+        run: |
+          kubectl create namespace deskops-dev --dry-run=client -o yaml | kubectl apply -f -
+
       - name: Deploy to dev
         env:
           BACKEND_TAG: ${{ steps.images.outputs.backend_tag }}
@@ -76,6 +80,13 @@ jobs:
         run: |
           set -e
           NAMESPACE=deskops-dev
+          kubectl apply -f kubernetes/namespace/namespace.yaml
+          kubectl apply -f kubernetes/storage/gp3-storageclass.yaml
+          kubectl apply -f kubernetes/database/secret.yaml
+          kubectl apply -f kubernetes/database/postgres.yaml
+          kubectl apply -f kubernetes/backend/deployment.yaml
+          kubectl apply -f kubernetes/frontend/deployment.yaml
+          kubectl wait --for=condition=available --timeout=180s deployment/postgres -n $NAMESPACE || true
           kubectl -n $NAMESPACE set image deployment/deskops-backend \
             backend=$REGISTRY/${{ secrets.ECR_BACKEND_REPO }}:$BACKEND_TAG
           kubectl -n $NAMESPACE set image deployment/deskops-frontend \
@@ -135,6 +146,7 @@ jobs:
         run: |
           set -e
           for ENV in uat prod; do
+            kubectl create namespace deskops-$ENV --dry-run=client -o yaml | kubectl apply -f -
             NS="deskops-$ENV"
             echo "=== Deploying to $NS ==="
 
