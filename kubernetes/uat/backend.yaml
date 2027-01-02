@@ -23,7 +23,7 @@ spec:
             - name: PORT
               value: "4000"
             - name: DATABASE_URL
-              value: "postgresql://deskops:deskops_prod_pw_2026@postgres:5432/deskops_dev"
+              value: "postgresql://deskops:deskops_uat_pw_2026@postgres:5432/deskops_uat"
             - name: JWT_SECRET
               value: "super-secret-jwt-key-2026"
             - name: JWT_EXPIRES_IN
