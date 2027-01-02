@@ -50,7 +50,6 @@ resource "aws_eks_node_group" "main" {
   node_role_arn   = var.node_role_arn
   subnet_ids      = var.subnet_ids
 
-  instance_types = ["t3.small"]
 
   scaling_config {
     desired_size = 1
@@ -64,6 +63,11 @@ resource "aws_eks_node_group" "main" {
 
   tags = {
     Environment = var.environment
+  }
+
+  launch_template {
+    id      = aws_launch_template.node.id
+    version = "$Latest"
   }
 }
 
@@ -134,4 +138,30 @@ resource "aws_cloudwatch_log_group" "app_logs" {
   tags = {
     Environment = var.environment
   }
+}
+
+# --- max-pods=110 override via launch template ---
+data "aws_ssm_parameter" "eks_ami" {
+  name = "/aws/service/eks/optimized-ami/1.34/amazon-linux-2023/x86_64/standard/recommended/image_id"
+}
+
+resource "aws_launch_template" "node" {
+  name_prefix   = "deskops-${var.environment}-node-"
+  image_id      = data.aws_ssm_parameter.eks_ami.value
+  instance_type = "t3.small"
+
+  user_data = base64encode(<<-USERDATA
+    apiVersion: node.eks.aws/v1alpha1
+    kind: NodeConfig
+    spec:
+      cluster:
+        name: deskops-${var.environment}
+        apiServerEndpoint: ${aws_eks_cluster.main.endpoint}
+        certificateAuthority: ${aws_eks_cluster.main.certificate_authority[0].data}
+        cidr: ${aws_eks_cluster.main.kubernetes_network_config[0].service_ipv4_cidr}
+      kubelet:
+        config:
+          maxPods: 110
+  USERDATA
+  )
 }
