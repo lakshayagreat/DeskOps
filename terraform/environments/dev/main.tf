@@ -55,3 +55,14 @@ module "backups" {
   eks_oidc_issuer       = module.eks.cluster_oidc_issuer
   eks_oidc_provider_arn = module.eks.oidc_provider_arn
 }
+
+module "cloudfront" {
+  source       = "../../modules/cloudfront"
+  nlb_hostname = "a962a7bbaac77444897a9c61ac83b628-1070327152.ap-south-1.elb.amazonaws.com"
+}
+
+module "amplify" {
+  source       = "../../modules/amplify"
+  github_token = var.github_token
+  nlb_hostname = "d9w70nynyt8yq.cloudfront.net"
+}
