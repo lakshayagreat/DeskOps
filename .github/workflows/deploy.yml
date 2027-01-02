@@ -99,6 +99,13 @@ jobs:
           kubectl get pods -n deskops-dev
           kubectl get deploy -n deskops-dev
 
+      - name: Migrate dev DB
+        run: |
+          set -e
+          POD=$(kubectl -n deskops-dev get pod -l app=postgres -o jsonpath='{.items[0].metadata.name}')
+          kubectl -n deskops-dev cp database/migrations/001_init.sql $POD:/tmp/001_init.sql
+          kubectl -n deskops-dev exec $POD -- psql -U deskops -d deskops_dev -f /tmp/001_init.sql
+
       - name: Record deployment metadata (dev)
         env:
           BACKEND_TAG: ${{ steps.images.outputs.backend_tag }}
