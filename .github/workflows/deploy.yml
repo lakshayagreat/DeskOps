@@ -172,6 +172,10 @@ jobs:
 
             kubectl rollout status -n $NS deployment/deskops-backend  --timeout=180s
             kubectl rollout status -n $NS deployment/deskops-frontend --timeout=180s
+
+            POD=$(kubectl -n $NS get pod -l app=postgres -o jsonpath='{.items[0].metadata.name}')
+            kubectl -n $NS cp database/migrations/001_init.sql $POD:/tmp/001_init.sql
+            kubectl -n $NS exec $POD -- psql -U deskops -d deskops_$ENV -f /tmp/001_init.sql
           done
 
       - name: Summary
